@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo da Memória de Inclusão Digital</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #312E81; } /* Indigo 900 */
+        .card-inner { transform-style: preserve-3d; transition: transform 0.6s; }
+        .card-flipped .card-inner { transform: rotateY(180deg); }
+        .card-face { backface-visibility: hidden; position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; border-radius: 8px; }
+        .card-back { background-color: #4F46E5; color: white; transform: rotateY(0deg); font-weight: 800; font-size: 1.5rem; cursor: pointer; }
+        .card-front { background-color: #C7D2FE; color: #1E3A8A; transform: rotateY(180deg); text-align: center; padding: 10px; font-size: 0.8rem; font-weight: 600; }
+        .card-matched { pointer-events: none; opacity: 0.5; transition: opacity 1s; }
+    </style>
+</head>
+<body class="p-4 sm:p-8 flex items-center justify-center min-h-screen">
+    <div id="app" class="w-full max-w-4xl mx-auto bg-white rounded-xl shadow-2xl p-6 md:p-10">
+        <h1 class="text-3xl sm:text-4xl font-extrabold text-indigo-700 mb-2 text-center">🧠 Jogo da Acessibilidade</h1>
+        <p class="text-center text-gray-600 mb-6">Encontre o par: Termo e sua Definição de Inclusão Digital. Total: <span id="total-pairs"></span> pares.</p>
+
+        <!-- Placar e Controles -->
+        <div class="flex justify-between items-center p-4 mb-6 bg-indigo-50 rounded-lg shadow-inner">
+            <p class="text-xl font-bold text-indigo-800">Tentativas: <span id="attempts-count">0</span></p>
+            <p class="text-xl font-bold text-indigo-800">Pares: <span id="matches-count">0</span></p>
+            <button id="reset-btn" class="bg-indigo-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-indigo-600 transition">Reiniciar Jogo</button>
+        </div>
+
+        <!-- Tabuleiro do Jogo -->
+        <div id="game-board" class="grid grid-cols-4 sm:grid-cols-6 gap-3 sm:gap-4">
+            <!-- Cartas serão injetadas aqui -->
+        </div>
+
+        <!-- Modal de Vitória -->
+        <div id="win-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50 p-4">
+            <div class="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl relative border-t-8 border-indigo-500 text-center">
+                <h2 class="text-3xl font-bold text-indigo-700 mb-3">🎉 Parabéns!</h2>
+                <p class="text-gray-700 mb-6">Você encontrou todos os <span id="final-pairs"></span> pares em <span id="final-attempts"></span> tentativas. Você é um Mestre da Inclusão!</p>
+                <button class="bg-indigo-500 text-white font-bold py-2 px-4 w-full rounded-lg hover:bg-indigo-600 transition" onclick="window.location.reload()">Jogar Novamente</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const cardsData = [
+            { id: 1, type: 'termo', content: "Alt Text", pairId: 1 },
+            { id: 2, type: 'def', content: "Texto descritivo para imagens, lido por leitores de tela.", pairId: 1 },
+            { id: 3, type: 'termo', content: "Contraste", pairId: 2 },
+            { id: 4, type: 'def', content: "Diferença de cor entre texto e fundo, essencial para baixa visão.", pairId: 2 },
+            { id: 5, type: 'termo', content: "Leitor de Tela", pairId: 3 },
+            { id: 6, type: 'def', content: "Software que verbaliza o conteúdo da tela para pessoas cegas.", pairId: 3 },
+            { id: 7, type: 'termo', content: "ARIA", pairId: 4 },
+            { id: 8, type: 'def', content: "Atributos para tornar o conteúdo web mais acessível a pessoas com deficiência.", pairId: 4 },
+            { id: 9, type: 'termo', content: "Viewport", pairId: 5 },
+            { id: 10, type: 'def', content: "A área visível da página web, essencial para design responsivo.", pairId: 5 },
+            { id: 11, type: 'termo', content: "Tabindex", pairId: 6 },
+            { id: 12, type: 'def', content: "Define a ordem de foco dos elementos ao navegar com o teclado.", pairId: 6 }
+        ];
+
+        const gameBoard = document.getElementById('game-board');
+        const attemptsCountEl = document.getElementById('attempts-count');
+        const matchesCountEl = document.getElementById('matches-count');
+        const totalPairsEl = document.getElementById('total-pairs');
+        const resetBtn = document.getElementById('reset-btn');
+        const winModal = document.getElementById('win-modal');
+
+        let flippedCards = [];
+        let attempts = 0;
+        let matches = 0;
+        const totalPairs = cardsData.length / 2;
+
+        totalPairsEl.textContent = totalPairs;
+        document.getElementById('final-pairs').textContent = totalPairs;
+
+        // Função para embaralhar o array
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // Função para criar uma carta
+        function createCard(cardData) {
+            const cardEl = document.createElement('div');
+            cardEl.className = "card-container aspect-square relative";
+            cardEl.dataset.pairId = cardData.pairId;
+            cardEl.dataset.type = cardData.type;
+
+            cardEl.innerHTML = `
+                <div class="card-inner w-full h-full">
+                    <div class="card-face card-back text-center p-2 shadow-lg">?</div>
+                    <div class="card-face card-front p-2 shadow-lg">${cardData.content}</div>
+                </div>
+            `;
+            
+            cardEl.addEventListener('click', () => flipCard(cardEl, cardData));
+            return cardEl;
+        }
+
+        // Função principal do jogo
+        function flipCard(cardEl, cardData) {
+            if (cardEl.classList.contains('card-flipped') || flippedCards.length === 2) {
+                return;
+            }
+
+            cardEl.classList.add('card-flipped');
+            flippedCards.push({ element: cardEl, data: cardData });
+
+            if (flippedCards.length === 2) {
+                attempts++;
+                attemptsCountEl.textContent = attempts;
+                checkMatch();
+            }
+        }
+
+        function checkMatch() {
+            const [card1, card2] = flippedCards;
+            
+            // Checa se os IDs de par são iguais E se os tipos (termo/def) são diferentes
+            if (card1.data.pairId === card2.data.pairId && card1.data.type !== card2.data.type) {
+                // Match encontrado!
+                matches++;
+                matchesCountEl.textContent = matches;
+                
+                // Marca como matched
+                card1.element.classList.add('card-matched');
+                card2.element.classList.add('card-matched');
+                
+                // Limpa o array de cartas viradas
+                flippedCards = [];
+
+                if (matches === totalPairs) {
+                    // Vitória!
+                    document.getElementById('final-attempts').textContent = attempts;
+                    winModal.classList.remove('hidden');
+                }
+
+            } else {
+                // Não é um match, vira de volta após um pequeno delay
+                setTimeout(() => {
+                    card1.element.classList.remove('card-flipped');
+                    card2.element.classList.remove('card-flipped');
+                    flippedCards = [];
+                }, 1000);
+            }
+        }
+
+        function setupGame() {
+            gameBoard.innerHTML = '';
+            shuffle(cardsData).forEach(cardData => {
+                gameBoard.appendChild(createCard(cardData));
+            });
+            
+            // Reseta placar
+            attempts = 0;
+            matches = 0;
+            flippedCards = [];
+            attemptsCountEl.textContent = 0;
+            matchesCountEl.textContent = 0;
+            winModal.classList.add('hidden');
+        }
+
+        // Listener de reinício
+        resetBtn.addEventListener('click', setupGame);
+
+        // Inicialização
+        document.addEventListener('DOMContentLoaded', setupGame);
+    </script>
+</body>
+</html>
